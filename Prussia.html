@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coalition builder</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#eef0f3;--panel:#fff;--ink:#1b2230;--mute:#667085;--line:#d5d9e0;--ok:#1e7a4c;--bad:#b3392f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12151c;--panel:#1b2030;--ink:#e8ebf2;--mute:#97a0b3;--line:#2d3448;--ok:#4cc38a;--bad:#ef7b70}}
+:root[data-theme="dark"]{--bg:#12151c;--panel:#1b2030;--ink:#e8ebf2;--mute:#97a0b3;--line:#2d3448;--ok:#4cc38a;--bad:#ef7b70}
+*{box-sizing:border-box}                                   
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Source Sans 3","Segoe UI",system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:20px 16px 40px} 
+h1{font:600 26px/1.2 "Source Serif 4",Georgia,serif;margin:0 0 4px}
+p.sub{margin:0 0 16px;color:var(--mute)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+svg{display:block;width:100%;height:auto}                 
+.grp{transition:opacity .15s;cursor:pointer}               
+.verdict{text-align:center;margin-top:-6px}
+.verdict .n{font:600 44px/1 "Source Serif 4",Georgia,serif} 
+.verdict .t{color:var(--mute)}
+.badge{display:inline-block;margin-top:6px;padding:3px 12px;border-radius:99px;font-weight:600;border:1.5px solid}
+.badge.ok{color:var(--ok)}.badge.bad{color:var(--bad)}      
+.bar{position:relative;height:14px;background:var(--line);border-radius:7px;margin:18px 6px 4px;display:flex;overflow:visible}
+.bar i{display:block;height:100%}                         
+.bar i:first-child{border-radius:7px 0 0 7px}               
+.mark{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--ink)} 
+.marklab{position:absolute;top:-24px;transform:translateX(-50%);font-size:12px;color:var(--mute);white-space:nowrap}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 10px}
+button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--mute)}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:2px} 
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px} 
+.p{display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:9px 10px;border-width:1.5px}
+.p[aria-pressed="true"]{border-color:var(--ink);background:color-mix(in srgb,var(--c) 14%,var(--panel))} 
+.sw{width:14px;height:14px;border-radius:50%;background:var(--c);flex:none} 
+.nm{font-weight:600;min-width:46px}
+.st{font-variant-numeric:tabular-nums;color:var(--mute)}
+.mood{margin-left:auto;font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.warn{margin-top:12px;color:var(--mute);font-size:14px}
+.warn b{color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<h1 id="h1"></h1>                                  
+<p class="sub" id="intro"></p>                      
+<div class="card">
+  <svg id="hemi" viewBox="0 0 600 320" role="img" aria-label="Parliament seat chart"></svg>
+  <div class="verdict"><div class="n" id="tot">0</div><div class="t" id="sub"></div><span class="badge" id="badge"></span></div>
+  <div class="bar" id="bar"><div class="mark" id="mk"></div><div class="marklab" id="mkl"></div></div>
+</div>
+<div class="tools">
+  <button id="gov">Current government</button>     
+  <button id="opp">Opposition</button>              
+  <button id="clr">Clear</button>                   
+</div>
+<div class="list" id="list"></div>                 
+<div class="warn" id="warn"></div>                 
+<script>
+// note to self, up is the whole page setup, below can be edited as wished 
+
+const TITLE = "Reichstag coalition builder";   
+const RULER = "Kaiser Wilhelm II";                         
+
+const ATTITUDES = {
+  "Very Friendly": [ 2, "#1e7a4c"],   
+  "Warm":          [ 1, "#4a9a4c"],   
+  "Neutral":       [ 0, "#8a8f99"],  
+  "Cool":          [-1, "#5c8fbf"],  
+  "Cold":          [-2, "#3d6fb3"],  
+  "Frigid":        [-3, "#5a67b8"],  
+  "Hostile":       [-4, "#b3392f"],   
+  "?":             [null, "#8a8f99"] 
+};
+
+const WARN_AT = -2;
+
+// Order is: Name | Seats | Side | Attitude by the Kaiser | Color
+const PARTIES = [
+  ["SAP",   29, "Opposition",    "Hostile",       "#a92247"],
+  ["SPD",  52, "Opposition",    "Frigid",        "#db000a"],
+  ["FVP",   43, "In Government",    "Neutral",       "#d5bd39"],
+  ["DP",     2, "Opposition",    "?",             "#f17b33"],
+  ["PP",    27, "Opposition",    "Cold",          "#f83f5d"],
+  ["DHP",    5, "Opposition",    "?",             "#60c48f"],
+  ["Z",    96, "In Government", "Neutral",       "#010000"],
+  ["NLP",   53, "In Government", "Warm",          "#8fb61e"],
+  ["DkRP",  82, "Opposition", "Very Friendly", "#2084ac"],
+  ["DVLP",  53, "Opposition", "Cold",          "#085213"],
+  ["Independent",  1, "In Government", "?",       "#9a9695"]
+];
+// Below this is also page setup
+const $ = id => document.getElementById(id);   
+
+const P = PARTIES.map(([id, seats, side, att, col]) => {
+  if (!ATTITUDES[att]) console.warn(`Unknown attitude "${att}" for ${id}; showing as unknown.`);
+  return { id, seats, side, att, col };
+});
+const attOf = p => ATTITUDES[p.att] || ATTITUDES["?"];    
+const TOTAL = P.reduce((a, p) => a + p.seats, 0);          
+const MAJ = Math.floor(TOTAL / 2) + 1;                     
+
+document.title = TITLE;                                    
+$("h1").textContent = TITLE;                              
+$("intro").textContent = `Click a party to add or remove it. ${TOTAL} seats, ${MAJ} needed for a majority. Tags shows ${RULER}’s attitude toward each party.`;
+$("mkl").textContent = MAJ + " majority";                 
+
+const on = new Set(P.filter(p => p.side === "In Government").map(p => p.id));
+let hover = null;                                          
+
+const cx = 300, cy = 300, R0 = 110, R1 = 290, rows = 9;    
+const radii = [...Array(rows)].map((_, i) => R0 + (R1 - R0) * i / (rows - 1)); 
+const sumR = radii.reduce((a, b) => a + b, 0);            
+const counts = radii.map(r => Math.round(TOTAL * r / sumR)); 
+counts[rows - 1] += TOTAL - counts.reduce((a, b) => a + b, 0); 
+const seats = [];                                         
+radii.forEach((r, i) => {
+  const n = counts[i];                                    
+  for (let k = 0; k < n; k++) {
+    const a = Math.PI * (1 - k / (n - 1));                
+    seats.push({ a, r, x: cx + r * Math.cos(a), y: cy - r * Math.sin(a) }); 
+  }
+});
+seats.sort((u, v) => v.a - u.a || u.r - v.r);             
+const dotR = ((R1 - R0) / (rows - 1) * 0.36).toFixed(1);   
+
+const svg = $("hemi");
+let idx = 0;                                               
+svg.innerHTML = P.map(p => {
+  const dots = seats.slice(idx, idx + p.seats).map(s => `<circle cx="${s.x.toFixed(1)}" cy="${s.y.toFixed(1)}" r="${dotR}"/>`).join(""); 
+  idx += p.seats;                                          
+  return `<g class="grp" data-p="${p.id}" fill="${p.col}">${dots}</g>`;
+}).join("");
+const groups = {}, btns = {};                             
+svg.querySelectorAll(".grp").forEach(g => groups[g.dataset.p] = g); 
+const list = $("list");
+P.forEach(p => {
+  const [, col] = attOf(p);                               
+  const b = document.createElement("button");              
+  b.className = "p";
+  b.style.setProperty("--c", p.col);                      
+  b.innerHTML = `<span class="sw"></span><span class="nm">${p.id}</span><span class="st">${p.seats} seats</span><span class="mood" title="${RULER}’s attitude" style="color:${col}">${p.att}</span>`;
+  b.onclick = () => toggle(p.id);                        
+  b.onmouseenter = () => { hover = p.id; paint(); };      
+  b.onmouseleave = () => { hover = null; paint(); };     
+  list.appendChild(b);
+  btns[p.id] = b;                                         
+});
+svg.addEventListener("click", e => {                     
+  const g = e.target.closest(".grp");                      
+  if (g) toggle(g.dataset.p);
+});
+
+function toggle(id) { on.has(id) ? on.delete(id) : on.add(id); paint(); summary(); } 
+function setTo(fn) { on.clear(); P.filter(fn).forEach(p => on.add(p.id)); paint(); summary(); } 
+$("gov").onclick = () => setTo(p => p.side === "In Government"); 
+$("opp").onclick = () => setTo(p => p.side === "Opposition");   
+$("clr").onclick = () => setTo(() => false);                     
+
+function paint() {
+  P.forEach(p => {
+    const sel = on.has(p.id);                             
+    groups[p.id].style.opacity = sel ? (hover && hover !== p.id ? .55 : 1) : (hover === p.id ? .6 : .16); 
+    btns[p.id].setAttribute("aria-pressed", sel);          
+  });
+}
+
+
+function summary() {
+  const sel = P.filter(p => on.has(p.id));                 
+  const tot = sel.reduce((a, p) => a + p.seats, 0);        
+  const ok = tot >= MAJ;                                   
+  $("tot").textContent = tot;                             
+  $("sub").textContent = tot === 0 ? "Pick parties to start" : `of ${TOTAL} seats · ${ok ? `${tot - MAJ} above` : `${MAJ - tot} short of`} the ${MAJ} needed`;  
+  const bd = $("badge");
+  bd.textContent = tot === 0 ? "No coalition" : ok ? "Majority" : "No majority";
+  bd.className = "badge " + (tot === 0 ? "" : ok ? "ok" : "bad"); 
+  bd.style.visibility = tot === 0 ? "hidden" : "visible"; 
+  const bar = $("bar");
+  bar.querySelectorAll("i").forEach(i => i.remove());     
+  sel.forEach(p => {
+    const i = document.createElement("i");                
+    i.style.width = (p.seats / TOTAL * 100) + "%";        
+    i.style.background = p.col;
+    bar.insertBefore(i, $("mk"));                          
+  });
+  const m = MAJ / TOTAL * 100;                            
+  $("mk").style.left = m + "%";                            
+  $("mkl").style.left = m + "%";                           
+  const cold = sel.filter(p => { const s = attOf(p)[0]; return s !== null && s <= WARN_AT; }); 
+  const unk = sel.filter(p => attOf(p)[0] === null);      
+  let w = "";
+  if (cold.length) w += `<div>The ${RULER} is cold or hostile toward <b>${cold.map(p => `${p.id} (${p.att.toLowerCase()})`).join(", ")}</b>, so he may resist appointing a cabinet that includes them.</div>`;
+  if (unk.length) w += `<div>${RULER}’s attitude unknown: <b>${unk.map(p => p.id).join(", ")}</b></div>`;
+  $("warn").innerHTML = w;                                
+}
+
+paint();   
+summary();  
+</script>
+</main>
+</body>
+</html>
