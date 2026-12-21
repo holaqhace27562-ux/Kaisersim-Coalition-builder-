@@ -111,9 +111,9 @@ $("h1").textContent = TITLE;
 $("intro").textContent = `Click a party to add or remove it. ${TOTAL} seats, ${MAJ} needed for a majority. Tags shows ${RULER}’s attitude toward each party.`;
 $("mkl").textContent = MAJ + " majority";                 
 
-const on = new Set(P.filter(p => p.side === "In Government").map(p => p.id));
+const on = new Set(P.filter(p => p.side === "In Government" || p.side === "Toleration").map(p => p.id));
 let hover = null;
-const tol = new Set();
+const tol = new Set(P.filter(p => p.side === "Toleration").map(p => p.id));
 let tolMode = false;                                          
 
 const cx = 300, cy = 300, R0 = 110, R1 = 290, rows = 9;    
@@ -170,7 +170,7 @@ function toggle(id) {
   paint(); summary();
 } 
 function setTo(fn) { on.clear(); tol.clear(); P.filter(fn).forEach(p => on.add(p.id)); paint(); summary(); } 
-$("gov").onclick = () => setTo(p => p.side === "In Government"); 
+$("gov").onclick = () => { setTo(p => p.side === "In Government" || p.side === "Toleration"); P.filter(p => p.side === "Toleration").forEach(p => tol.add(p.id)); paint(); summary(); };
 $("opp").onclick = () => setTo(p => p.side === "Opposition");   
 $("clr").onclick = () => setTo(() => false);
 $("tolbtn").onclick = () => {
