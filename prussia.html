@@ -84,7 +84,7 @@ const WARN_AT = -2;
 const PARTIES = [
   ["SAP",   29, "Opposition",    "Hostile",       "#a92247"],
   ["SPD",  52, "Opposition",    "Frigid",        "#db000a"],
-  ["FVP",   43, "In Government",    "Neutral",       "#d5bd39"],
+  ["FVP",   43, "Toleration",    "Neutral",       "#d5bd39"],
   ["DP",     2, "Opposition",    "?",             "#f17b33"],
   ["PP",    27, "Opposition",    "Cold",          "#f83f5d"],
   ["DHP",    5, "Opposition",    "?",             "#60c48f"],
@@ -92,7 +92,7 @@ const PARTIES = [
   ["NLP",   53, "In Government", "Warm",          "#8fb61e"],
   ["DkRP",  82, "Opposition", "Very Friendly", "#2084ac"],
   ["DVLP",  53, "Opposition", "Cold",          "#085213"],
-  ["Independent",  1, "In Government", "?",       "#9a9695"]
+  ["Independent",  1, "Toleration", "?",       "#9a9695"]
 ];
 // Below this is also page setup
 const $ = id => document.getElementById(id);   
@@ -110,9 +110,9 @@ $("h1").textContent = TITLE;
 $("intro").textContent = `Click a party to add or remove it. ${TOTAL} seats, ${MAJ} needed for a majority. Tags shows ${RULER}’s attitude toward each party.`;
 $("mkl").textContent = MAJ + " majority";                 
 
-const on = new Set(P.filter(p => p.side === "In Government").map(p => p.id));
+const on = new Set(P.filter(p => p.side === "In Government" || p.side === "Toleration").map(p => p.id));
 let hover = null;
-const tol = new Set();
+const tol = new Set(P.filter(p => p.side === "Toleration").map(p => p.id));
 let tolMode = false;                                          
 
 const cx = 300, cy = 300, R0 = 110, R1 = 290, rows = 9;    
@@ -169,7 +169,7 @@ function toggle(id) {
   paint(); summary();
 } 
 function setTo(fn) { on.clear(); tol.clear(); P.filter(fn).forEach(p => on.add(p.id)); paint(); summary(); } 
-$("gov").onclick = () => setTo(p => p.side === "In Government"); 
+$("gov").onclick = () => { setTo(p => p.side === "In Government" || p.side === "Toleration"); P.filter(p => p.side === "Toleration").forEach(p => tol.add(p.id)); paint(); summary(); };
 $("opp").onclick = () => setTo(p => p.side === "Opposition");   
 $("clr").onclick = () => setTo(() => false);
 $("tolbtn").onclick = () => {
