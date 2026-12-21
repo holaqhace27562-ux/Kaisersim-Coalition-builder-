@@ -30,6 +30,9 @@ svg{display:block;width:100%;height:auto}
 button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
 button:hover{border-color:var(--mute)}
 button:focus-visible{outline:2px solid var(--ink);outline-offset:2px} 
+#tolbtn[aria-pressed="true"]{border:1.5px dashed #d9922b;color:#d9922b;font-weight:600}
+.p[data-s="t"]{border-style:dashed;border-color:#d9922b}
+.badge.tol{color:#d9922b}
 .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px} 
 .p{display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:9px 10px;border-width:1.5px}
 .p[aria-pressed="true"]{border-color:var(--ink);background:color-mix(in srgb,var(--c) 14%,var(--panel))} 
@@ -53,6 +56,7 @@ button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 <div class="tools">
   <button id="gov">Current government</button>     
   <button id="opp">Opposition</button>              
+  <button id="tolbtn" aria-pressed="false">Toleration: off</button>
   <button id="clr">Clear</button>                   
 </div>
 <div class="list" id="list"></div>                 
@@ -108,7 +112,9 @@ $("intro").textContent = `Click a party to add or remove it. ${TOTAL} seats, ${M
 $("mkl").textContent = MAJ + " majority";                 
 
 const on = new Set(P.filter(p => p.side === "In Government").map(p => p.id));
-let hover = null;                                          
+let hover = null;
+const tol = new Set();
+let tolMode = false;                                          
 
 const cx = 300, cy = 300, R0 = 110, R1 = 290, rows = 9;    
 const radii = [...Array(rows)].map((_, i) => R0 + (R1 - R0) * i / (rows - 1)); 
@@ -153,17 +159,32 @@ svg.addEventListener("click", e => {
   if (g) toggle(g.dataset.p);
 });
 
-function toggle(id) { on.has(id) ? on.delete(id) : on.add(id); paint(); summary(); } 
-function setTo(fn) { on.clear(); P.filter(fn).forEach(p => on.add(p.id)); paint(); summary(); } 
+function toggle(id) {
+  if (tolMode) {
+    if (tol.has(id)) { tol.delete(id); on.delete(id); }
+    else { tol.add(id); on.add(id); }
+  } else {
+    if (on.has(id) && !tol.has(id)) on.delete(id);
+    else { on.add(id); tol.delete(id); }
+  }
+  paint(); summary();
+} 
+function setTo(fn) { on.clear(); tol.clear(); P.filter(fn).forEach(p => on.add(p.id)); paint(); summary(); } 
 $("gov").onclick = () => setTo(p => p.side === "In Government"); 
 $("opp").onclick = () => setTo(p => p.side === "Opposition");   
-$("clr").onclick = () => setTo(() => false);                     
+$("clr").onclick = () => setTo(() => false);
+$("tolbtn").onclick = () => {
+  tolMode = !tolMode;
+  $("tolbtn").setAttribute("aria-pressed", tolMode);
+  $("tolbtn").textContent = "Toleration: " + (tolMode ? "on" : "off");
+};                     
 
 function paint() {
   P.forEach(p => {
     const sel = on.has(p.id);                             
     groups[p.id].style.opacity = sel ? (hover && hover !== p.id ? .55 : 1) : (hover === p.id ? .6 : .16); 
-    btns[p.id].setAttribute("aria-pressed", sel);          
+    btns[p.id].setAttribute("aria-pressed", sel);
+    btns[p.id].dataset.s = tol.has(p.id) ? "t" : "";          
   });
 }
 
@@ -175,22 +196,23 @@ function summary() {
   $("tot").textContent = tot;                             
   $("sub").textContent = tot === 0 ? "Pick parties to start" : `of ${TOTAL} seats · ${ok ? `${tot - MAJ} above` : `${MAJ - tot} short of`} the ${MAJ} needed`;  
   const bd = $("badge");
-  bd.textContent = tot === 0 ? "No coalition" : ok ? "Majority" : "No majority";
-  bd.className = "badge " + (tot === 0 ? "" : ok ? "ok" : "bad"); 
+  const gs = sel.filter(p => !tol.has(p.id)).reduce((a, p) => a + p.seats, 0);
+  bd.textContent = tot === 0 ? "No coalition" : !ok ? "No majority" : gs >= MAJ ? "Majority" : "Tolerated minority government";
+  bd.className = "badge " + (tot === 0 ? "" : !ok ? "bad" : gs >= MAJ ? "ok" : "tol"); 
   bd.style.visibility = tot === 0 ? "hidden" : "visible"; 
   const bar = $("bar");
   bar.querySelectorAll("i").forEach(i => i.remove());     
   sel.forEach(p => {
     const i = document.createElement("i");                
     i.style.width = (p.seats / TOTAL * 100) + "%";        
-    i.style.background = p.col;
+    i.style.background = tol.has(p.id) ? `repeating-linear-gradient(45deg, ${p.col} 0 5px, transparent 5px 9px)` : p.col;
     bar.insertBefore(i, $("mk"));                          
   });
   const m = MAJ / TOTAL * 100;                            
   $("mk").style.left = m + "%";                            
   $("mkl").style.left = m + "%";                           
-  const cold = sel.filter(p => { const s = attOf(p)[0]; return s !== null && s <= WARN_AT; }); 
-  const unk = sel.filter(p => attOf(p)[0] === null);      
+  const cold = sel.filter(p => !tol.has(p.id)).filter(p => { const s = attOf(p)[0]; return s !== null && s <= WARN_AT; }); 
+  const unk = sel.filter(p => !tol.has(p.id)).filter(p => attOf(p)[0] === null);      
   let w = "";
   if (cold.length) w += `<div>The ${RULER} is cold or hostile toward <b>${cold.map(p => `${p.id} (${p.att.toLowerCase()})`).join(", ")}</b>, so he may resist appointing a cabinet that includes them.</div>`;
   if (unk.length) w += `<div>${RULER}’s attitude unknown: <b>${unk.map(p => p.id).join(", ")}</b></div>`;
